@@ -1,0 +1,171 @@
+{
+  "profile": {
+    "name": "Adarsh Korde",
+    "headline": "Robot learning & manipulation | M.Tech Systems & Control, IIT Bombay",
+    "about": [
+      "I work on robot learning for contact-rich manipulation: training policies in GPU-parallel simulation and getting them onto real hardware.",
+      "My main project teaches a low-cost 6-DoF arm (AgileX Piper) to pick up a LEGO Duplo brick, place it and press it in, with a sparse-reward reinforcement-learning recipe, a system-identified controller model and a numpy deployment stack running on the real robot.",
+      "I also took part in the IROS 2026 RoCo brick-assembly challenge with my team, and analysed what makes assemblies hard in NVIDIA's AutoMate benchmark."
+    ],
+    "email": "",
+    "links": [
+      { "label": "GitHub", "url": "https://github.com/AdarshKorde" },
+      { "label": "LinkedIn", "url": "" },
+      { "label": "Google Scholar", "url": "" },
+      { "label": "CV (PDF)", "url": "" }
+    ]
+  },
+
+  "projects": [
+    {
+      "id": "alphalego",
+      "title": "AlphaLego: sim-to-real Duplo assembly with RL",
+      "oneliner": "A 6-DoF AgileX Piper learns to pick, place and press a LEGO Duplo brick from sparse reward, trained in Isaac Lab and stress-tested in NVIDIA Newton.",
+      "status": "Simulation results; real-robot deployment stack verified (timing, safety, motion); real pick-and-place not yet run",
+      "team": "Personal project",
+      "tags": ["PPO", "sparse reward", "curriculum", "Isaac Lab", "NVIDIA Newton", "system ID", "sim-to-real"],
+      "card": { "type": "video", "src": "assets/alphalego/summary.mp4", "poster": "assets/alphalego/summary_poster.webp",
+                "caption": "38-second overview: simulation setup, how the policy learned, the final behaviour." },
+      "results": [
+        "92–99 % success from the real start condition in simulation (Isaac Lab / PhysX).",
+        "Second physics engine: the PhysX policy scored 0.1 % zero-shot in NVIDIA Newton; 96.5 % after fine-tuning in Newton (2,050 episodes).",
+        "Real Piper: 25 Hz numpy control loop, 40.0 ms period, read→send p99 ≤ 3.7 ms on the CAN bus."
+      ],
+      "page": {
+        "problem": "Replicate the AlphaNIST recipe (sparse binary reward, PPO at scale, a reset bank with adaptive per-entry sampling) for a cheap arm and real LEGO Duplo: pick a brick resting on the baseplate within 5 studs of a target cell, place it on the target and press it in until it seats. Sim-to-real is the priority; there is no camera yet, so the policy only knows the brick's start pose.",
+        "approach": [
+          "System identification of the real arm: the Piper firmware is not a linear PD controller but a 10–15 ms transport delay plus an acceleration-limited reference (~5 rad/s²). Modelled in the simulator's action term; replaying real logs gives 0.12–0.14° RMS error.",
+          "Sparse +1 reward on success only. A reset bank of 12 start types (from 'brick already on the target, press' back to 'brick resting on the plate', plus states recorded along scripted demonstrations), sampled per entry with weight ε + √(p(1−p)) so training concentrates on start states at the edge of competence.",
+          "Duplo contact in PhysX: a BrickSim-style engagement plane holds the unpressed brick on the stud tops; a press of 8–12 N held for 0.2–0.4 s seats it.",
+          "Asymmetric actor-critic: the actor sees proprioception and the brick's start pose (120 inputs, 3-tick history); the critic sees the live brick pose and contact state.",
+          "Deployment: a numpy re-implementation of the observation and action rules, checked against the simulator (observation error 1.5e-6), a plate-calibration tool that uses the arm itself, and safety checks (effort, tracking, height floor, feedback age).",
+          "Second simulator: rebuilt the scene in NVIDIA Newton with physical stud contact (0.1 mm interference fit: the brick seats at 9.0–9.4 N and pulls off at 9.6 N) and fine-tuned the policy there with 2,048 parallel worlds."
+        ],
+        "results": [
+          "Real-start success 92–99 % in simulation (training statistic 93 %; 99 % when the numpy deployment code drives the simulator).",
+          "Newton exposed exploits PhysX allowed: the policy grasped the top edge of the brick and dragged it low over the studs. Zero-shot 0.1 % → 96.5 % after fine-tuning in Newton.",
+          "Hardware steps passed: dry and shadow runs, gripper calibration, plate teaching (residuals ≤ 0.88 mm), air runs (max joint effort 1.56 N·m)."
+        ],
+        "lessons": [
+          "A fixed-target policy memorises absolute positions: plate-calibration errors did not matter in simulation, but re-targeting to the real plate (measured 35 / 55 mm away) failed in every variant tried. Next phase: goal-conditioned training with randomised targets.",
+          "Real-robot height error grows with reach (up to 2.7 mm): base tilt or joint offsets, still being resolved.",
+          "The first real pick-and-place has not been run yet."
+        ],
+        "media": [
+          { "type": "video", "src": "assets/alphalego/summary.mp4", "poster": "assets/alphalego/summary_poster.webp",
+            "caption": "Overview: simulation setup, learning, final policy (Isaac Lab)." },
+          { "type": "image", "src": "assets/alphalego/curriculum_light.webp", "src_dark": "assets/alphalego/curriculum_dark.webp",
+            "alt": "Two line charts over PPO iterations 2,600 to 5,400. Top: success probability per start type; the real-start curve rises from 0 to about 95 percent around iteration 3,500. Bottom: sampling probability; the real-start share peaks near 18 percent exactly while it is being learned, then falls back.",
+            "caption": "Adaptive curriculum: when the real start (red) becomes learnable, its sampling share peaks (~18 %) while its success climbs from 0 to ~95 %, then training effort moves elsewhere." },
+          { "type": "video", "src": "assets/alphalego/newton_before_after.mp4", "poster": "assets/alphalego/newton_before_after_poster.webp",
+            "caption": "Same start positions in NVIDIA Newton: the PhysX-trained policy zero-shot (left) vs after fine-tuning in Newton (right)." },
+          { "type": "video", "src": "assets/alphalego/newton_press_closeup.mp4", "poster": "assets/alphalego/newton_press_closeup_poster.webp",
+            "caption": "Close-up in Newton: the brick seats physically against an interference-fit clutch (no snap rule)." }
+        ]
+      }
+    },
+
+    {
+      "id": "roco",
+      "title": "RoCo Brick Assembly Challenge (IROS 2026)",
+      "oneliner": "A perception-and-planning policy for a dual-arm humanoid (DexMate Vega U) that assembles LEGO-like structures in BrickSim.",
+      "status": "Submitted (team TheMasterBuilders, archive dated 2026-08-11)",
+      "team": "Team project",
+      "tags": ["assembly sequence planning", "OMPL", "point clouds", "Isaac Sim", "BrickSim"],
+      "card": { "type": "image", "src": "assets/roco/world_representation.webp",
+                "alt": "Voxel occupancy grid of a 10-brick goal structure, with diagrams of the brick footprint and an insertion check.",
+                "caption": "World representation used by the assembly planner (64×64×64 voxel grid)." },
+      "results": [
+        "Offline assembly-sequence planner: operability, grasp candidates, finger collision and physics-based stability checks.",
+        "Collision-aware motion planning (OMPL), multi-camera point-cloud perception and proprioceptive measured-pose gates.",
+        "Contact-sensing study: contact is detectable from joint tracking error (median 0.087 mm vs a 50 mm-raised air control), but seated vs resting is not."
+      ],
+      "page": {
+        "problem": "Build a policy that assembles a LEGO-like goal structure with a DexMate Vega U dual-arm humanoid in BrickSim (Isaac Sim / Isaac Lab), using only joint positions and the head and wrist RGB-D cameras at inference.",
+        "approach": [
+          "Offline assembly sequence planning over a voxel world representation: operability and connectivity, grasp candidates, finger collision and clearance, physics-based stability.",
+          "Per-brick task and motion planning with inverse kinematics and OMPL.",
+          "Perception: multi-camera point-cloud fusion, segmentation, minimum-area-rectangle pose and footprint, in-hand grasp measurement.",
+          "Execution: a state machine with Cartesian motion profiles, gates on the measured pose, proprioceptive grasp verification and press-to-seat."
+        ],
+        "results": [
+          "Contact study (3 placement tasks): dwell tip-error difference vs an air control of 0.040 mm and 0.087 mm; seating vs resting on the studs was not separable from proprioception."
+        ],
+        "lessons": [
+          "Several implemented components were disabled in the submitted configuration (target re-perception, drift correction, gap inspection)."
+        ],
+        "media": [
+          { "type": "image", "src": "assets/roco/world_representation.webp", "alt": "Voxel occupancy grid used by the assembly planner.",
+            "caption": "World representation: 64×64×64 voxel occupancy grid; geometry checks are slice tests." },
+          { "type": "image", "src": "assets/roco/grasp_torque.webp", "alt": "Two side views of an overhanging brick pressed with 5 N: directly over the supported stud (stability score 0, stable) and at the brick centre with a lever arm (score 1, unstable).",
+            "caption": "Insertion-force term in the stability check: the same 5 N press is stable over the supported stud and unstable at the brick centre, so the score depends on where the brick is gripped." }
+        ]
+      }
+    },
+
+    {
+      "id": "automate",
+      "title": "What makes an assembly hard? AutoMate geometry analysis",
+      "oneliner": "Tested whether peg-hole clearance predicts the success rate of AutoMate's specialist assembly policies, across 98 assemblies.",
+      "status": "Analysis complete (offline, no simulation)",
+      "team": "",
+      "tags": ["data analysis", "geometry", "statistics", "AutoMate"],
+      "card": { "type": "image", "src": "assets/automate/success_vs_l_over_D.webp",
+                "alt": "Scatter plot of specialist success rate against the engagement-depth ratio l/D for 98 assemblies.",
+                "caption": "Success rate vs engagement-depth ratio l/D (n = 98)." },
+      "results": [
+        "Clearance ratio is not predictive: Spearman ρ = −0.066 (p = 0.52, n = 98).",
+        "Engagement depth l/D (ρ = −0.307, p = 0.002) and circularity (ρ = +0.308, p = 0.002) are; multiple regression R² = 0.224 vs 0.051 for a shape-only baseline.",
+        "Found a measurement bug: 32/100 plugs are hollow over part of their engagement span, which had made the clearance metric look predictive."
+      ],
+      "page": {
+        "problem": "Does the clearance ratio between plug and socket explain why some AutoMate assemblies are much harder than others for the specialist RL policies?",
+        "approach": [
+          "Computed geometry parameters per assembly, including a corrected clearance using the exterior boundary (hollow plugs had inflated the original metric).",
+          "Recovered per-assembly success rates from the paper's vector figure (98/100 bars), cross-checked against the paper's stated milestones.",
+          "Correlation and multiple-regression analysis; inspected the largest residuals by hand."
+        ],
+        "results": [
+          "Clearance ratio: no significant relationship with success (alone or with other predictors).",
+          "Dimensionless depth and roundness matter; even the best model explains only ~22 % of the variance."
+        ],
+        "lessons": [
+          "Success-rate values read from a figure carry ±1–2 percentage points of uncertainty; relative ordering is solid."
+        ],
+        "media": [
+          { "type": "image", "src": "assets/automate/success_vs_l_over_D.webp", "alt": "Scatter of success rate vs l/D.",
+            "caption": "Specialist success rate vs engagement-depth ratio (n = 98)." },
+          { "type": "image", "src": "assets/automate/top10_cross_sections.webp", "alt": "Cross-sections of the ten assemblies with the largest corrected clearance ratio.",
+            "caption": "The ten loosest fits: about half round-but-loose, half genuinely non-circular." }
+        ]
+      }
+    },
+
+    {
+      "id": "ur10e",
+      "title": "CAD-guided assembly environment (UR10e)",
+      "oneliner": "A modular Isaac Lab environment for peg-in-hole assembly with a UR10e and Robotiq 2F-140, observed by three D405-matched cameras.",
+      "status": "Simulation environment; designed as the backbone for an LLM-planner → CAD-goal → diffusion → impedance-control stack",
+      "team": "Lab project (RPL, IIT Bombay)",
+      "tags": ["Isaac Lab", "UR10e", "peg-in-hole", "simulation"],
+      "card": null,
+      "results": [
+        "Isaac Lab 2.3.0 on Isaac Sim 5.1.0 in Docker; UR10e + Robotiq 2F-140 on a table workspace.",
+        "Three RealSense D405-matched cameras (top, front, wrist)."
+      ],
+      "page": null
+    }
+  ],
+
+  "skills": [
+    { "group": "Robot learning", "items": ["PPO (rsl_rl)", "sparse-reward curricula", "asymmetric actor-critic", "behaviour cloning / DAgger"] },
+    { "group": "Control & system ID", "items": ["firmware / actuator modelling", "PD & gravity compensation", "kinematics & IK"] },
+    { "group": "Simulation", "items": ["Isaac Lab / Isaac Sim", "NVIDIA Newton / Warp", "MuJoCo-Warp", "BrickSim"] },
+    { "group": "Planning & perception", "items": ["OMPL", "point-cloud processing", "assembly sequence planning"] },
+    { "group": "Software & hardware", "items": ["Python, PyTorch, NumPy", "CAN bus / piper_sdk", "CadQuery", "Docker, Git"] }
+  ],
+
+  "education": [
+    { "degree": "M.Tech, Systems & Control", "school": "IIT Bombay", "years": "" }
+  ]
+}
