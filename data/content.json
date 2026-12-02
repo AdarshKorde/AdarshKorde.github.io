@@ -9,23 +9,118 @@
     ],
     "email": "",
     "links": [
-      { "label": "GitHub", "url": "https://github.com/AdarshKorde" },
-      { "label": "LinkedIn", "url": "" },
-      { "label": "Google Scholar", "url": "" },
-      { "label": "CV (PDF)", "url": "" }
+      {
+        "label": "GitHub",
+        "url": "https://github.com/AdarshKorde"
+      },
+      {
+        "label": "LinkedIn",
+        "url": ""
+      },
+      {
+        "label": "Google Scholar",
+        "url": ""
+      },
+      {
+        "label": "CV (PDF)",
+        "url": ""
+      }
     ]
   },
-
   "projects": [
+    {
+      "id": "mtp-cad-to-policy",
+      "title": "MTP — from an agent-built CAD model to a robot skill dataset",
+      "oneliner": "A pipeline that turns a machine-readable assembly spec into parametric CAD, derives the robot's handoff pose from that geometry instead of tuning it, lets a physics simulator reject the plan, executes it on a bimanual arm and records demonstrations for a contact-rich policy.",
+      "status": "Towers of Hanoi: complete end to end (skills validated, dataset recorded). LEGO chair: planning verified, execution blocked by a measured gripper constraint. No policy trained yet.",
+      "team": "Master's thesis project (MTP)",
+      "tags": [
+        "FreeCAD",
+        "MCP",
+        "parametric CAD",
+        "assembly sequence planning",
+        "MuJoCo",
+        "inverse kinematics",
+        "imitation learning",
+        "diffusion policy"
+      ],
+      "card": {
+        "type": "video",
+        "src": "assets/mtp/cad_to_dataset_pipeline.mp4",
+        "poster": "assets/mtp/cad_to_dataset_pipeline_poster.webp",
+        "caption": "61-second walkthrough: CAD → derived plan → physics check → bimanual insertion → dataset."
+      },
+      "results": [
+        "The handoff pose is derived from CAD, not tuned: computed from Assembly joint frames and from pure geometry independently, the two agree to four decimal places (65.0000 mm of travel).",
+        "Bimanual AgileX PiPER insert and extract skills both reach 3/3 (0.72 mm seating, tilt 0.0008); 19-episode, 1588-frame dataset recorded at 76 % expert yield.",
+        "Key result — a plan can be physically stable and still unbuildable: for the letter C, the ordering that welds 9/9 bricks with nothing falling is still rejected, because support and reachability are provably in conflict for one brick."
+      ],
+      "page": {
+        "problem": "Take a machine-readable description of an assembly and get all the way to demonstration data for a learned contact-rich skill, without hand-tuning the robot's waypoints anywhere along the way. The architectural commitment is two modes only: a classical free-space planner owns motion up to a standoff pose, a learned policy owns the contact-rich segment from standoff to seated, and the standoff itself is computed from the CAD geometry. Two domains were carried through the same pipeline — Towers of Hanoi (one contact skill, three targets) and a 39-brick LEGO chair (an ordering problem) — because the second exposes a failure mode the first cannot.",
+        "approach": [
+          "Parametric CAD in FreeCAD, driven programmatically over an MCP bridge. An earlier version edited STL meshes to widen the disc holes and was abandoned: a widened mesh hole has no cylindrical face, so it carries none of the information the planner needs. Rebuilding parametrically is what makes axis extraction possible at all.",
+          "Mating axis and standoff derived two independent ways — from the Assembly joint's coordinate system, and from geometry alone by finding the direction along which the part withdraws without collision. Agreement to four decimals is the evidence that the derivation is sound. Standoff = peg tip + 20 mm, so the part is fully disengaged at the handoff.",
+          "The assembly is sized to the gripper, not the other way round: the arm is fixed hardware. Jaw opening (70 mm), fingertip offset (30 mm) and finger depth (68 mm) were measured in simulation first, and three clearances are asserted in the build script so the CAD cannot regress. The non-obvious one — the peg must be shorter than the finger depth, or the gripper body collides with the peg before the part seats.",
+          "Two unmodified AgileX PiPER arms from mujoco_menagerie, facing each other ALOHA-style. Damped least-squares IK with random restarts, scored on joint-space continuity rather than the last fraction of a millimetre of Cartesian error — a restart that wins on error can be a different IK branch, and sweeping there threw a grasped disc out of the jaws.",
+          "LEGO bricks are modelled as plain boxes joined by shared faces, with a weld-on-contact rule: a brick touching the floor or an already-welded brick is welded at its CAD pose, otherwise it is a free body and gravity takes it. The rule is identical for every run, so the only variable is the order. Four orderings were compared — naive, BFS, layered, and a deliberate top-down control that must fail.",
+          "Demonstrations are recorded from the standoff onward only, with state and action expressed in the peg frame and a wrist camera as the single view, into a zarr layout compatible with diffusion_policy. Failed episodes are detected and their frames deleted."
+        ],
+        "results": [
+          "Axis derivation: two independent methods agree to 4 dp (65.0000 mm of travel).",
+          "Insert skill 0/3 → 3/3 and extract 1/3 → 3/3, each over four measured attempts. Seating accuracy 0.72 mm, tilt 0.0008. The decisive fix was aiming the part at the target rather than the tool — the part never sits exactly where the grasp intended, so correcting the TCP leaves that error in place.",
+          "Dataset: 19 episodes and 1588 frames from 25 attempts in a 10-minute session, a 76 % expert yield. Peg-frame episode start spread is 25.2 mm against roughly 200 mm in world coordinates, which is the quantitative justification for the frame choice.",
+          "Simulator fidelity, found by measurement rather than inspection: a firmly held disc crept through the jaws at a steady 0.39 mm/s, and raising pad friction from 1.0 to 2.5 changed nothing — contacts were at 0.15 of their friction limit, so this was solver creep, not Coulomb slip. Raising noslip iterations 0 → 50 cut it from 1.83 mm to 0.20 mm over 5 s.",
+          "A wrist that spun 180° before every motion was one flip in twelve IK solves, caused by a gauge symmetry: joint 6 rolls about the approach axis, so q6 ± π is the same grasp for a parallel jaw. Canonicalising to the nearer branch took flips 1 → 0 and max |Δq6| from 3.138 to 0.005 rad; the matching canonicalisation on the recorded quaternions stops the two arms logging different orientations for the same physical grasp.",
+          "LEGO chair planning: three of four orderings verified valid at 39/39 bricks; the top-down control is rejected with 37 of 39 bricks falling. The control matters most when the verifier passes — without it, three accepted orders are indistinguishable from a checker that accepts anything.",
+          "The letter C — the sharpest result. All four orderings rejected. BFS welds 9/9 bricks with nothing falling, and is still rejected, because brick8 is an overhang whose only neighbour is brick9 directly above it: to weld, brick9 must be placed first; to be reachable, brick9 must not be. The two requirements are mutually exclusive, so no ordering exists. The structure is stable and not buildable by vertical pick-and-place.",
+          "LEGO chair execution: layers 0–3 build perfectly, 8/8 bricks at about 0.1 mm with 0.04 mm settle drift; the full run reaches 15/39. Sweeping the finger-pad volumes against placed bricks shows 16 of 39 bricks are ungraspable in place, first offending layer 4 — exactly where execution degrades. No reordering fixes it, and the count is independent of how bricks are joined."
+        ],
+        "lessons": [
+          "Grasp feasibility belongs inside the planner, not downstream of it. Both domains ended at a gripper constraint no amount of ordering could fix, and the gap between 'the structure stands' and 'an arm can build it' is the clearest result of the project.",
+          "An earlier clearance check in this project reported 0 of 39 bricks blocked and was wrong: it accepted a brick if either axis had a free column, but a 2×6 brick is 93.6 mm long against a 70 mm jaw, so a free long axis is not a legal grasp. The honest number is 16. Found and corrected against the artifacts.",
+          "The policy is not trained. The dataset exists and the recording machinery is validated, but no diffusion policy has been trained or evaluated, so no claim about the learned skill is supported yet. 19 episodes is a pipeline demonstration, not a training set.",
+          "No perception: everything uses privileged simulator state, a deliberate scope decision to isolate plan derivation and grasp feasibility from perception error. The wrist camera is already recorded, so the observation stream exists — it is just not the control input.",
+          "Studs are modelled nowhere, welds are rigid and permanent, and face adjacency is binary (one stud of overlap welds as firmly as twelve). Sufficient for ordering; it says nothing about insertion geometry or how hard a brick is to seat.",
+          "Two silent bugs worth naming, because neither raised an error: recording originally began before the standoff, so the first frames were wherever the part was picked up; and using one arm for all pegs meant some episodes never descended — the disc merely fell down the peg and still passed the old success check. A success criterion a failure can satisfy is not a success criterion.",
+          "Open: the middle disc fails to seat at every speed tried (about 62 mm off), so the presentation renders deliberately use the large disc; they assert a real success before writing, so nothing shown is staged. The peg tip has no chamfer, which is the residual ~20 % expert failure."
+        ],
+        "media": [
+          {
+            "type": "video",
+            "src": "assets/mtp/cad_to_dataset_pipeline.mp4",
+            "poster": "assets/mtp/cad_to_dataset_pipeline_poster.webp",
+            "caption": "The whole pipeline in 61 seconds: parametric CAD built through the FreeCAD MCP bridge, the plan derived from its geometry, assembly ordering checked in physics, the bimanual scene, the insert and extract skills, and the dataset views. Each stage asserts a real success before it is rendered."
+          },
+          {
+            "type": "video",
+            "src": "assets/mtp/dataset_recording_session.mp4",
+            "poster": "assets/mtp/dataset_recording_session_poster.webp",
+            "caption": "The live recording session, four views at once (top, front, wrist, free). 19 episodes kept from 25 attempts in ten minutes; the policy is trained on the wrist view only, and failed episodes are detected and deleted."
+          }
+        ]
+      }
+    },
     {
       "id": "alphalego",
       "title": "AlphaLego: sim-to-real Duplo assembly with RL",
       "oneliner": "A 6-DoF AgileX Piper learns to pick, place and press a LEGO Duplo brick from sparse reward, trained in Isaac Lab and stress-tested in NVIDIA Newton.",
       "status": "Simulation results; real-robot deployment stack verified (timing, safety, motion); real pick-and-place not yet run",
       "team": "Personal project",
-      "tags": ["PPO", "sparse reward", "curriculum", "Isaac Lab", "NVIDIA Newton", "system ID", "sim-to-real"],
-      "card": { "type": "video", "src": "assets/alphalego/summary.mp4", "poster": "assets/alphalego/summary_poster.webp",
-                "caption": "38-second overview: simulation setup, how the policy learned, the final behaviour." },
+      "tags": [
+        "PPO",
+        "sparse reward",
+        "curriculum",
+        "Isaac Lab",
+        "NVIDIA Newton",
+        "system ID",
+        "sim-to-real"
+      ],
+      "card": {
+        "type": "video",
+        "src": "assets/alphalego/summary.mp4",
+        "poster": "assets/alphalego/summary_poster.webp",
+        "caption": "38-second overview: simulation setup, how the policy learned, the final behaviour."
+      },
       "results": [
         "92–99 % success from the real start condition in simulation (Isaac Lab / PhysX).",
         "Second physics engine: the PhysX policy scored 0.1 % zero-shot in NVIDIA Newton; 96.5 % after fine-tuning in Newton (2,050 episodes).",
@@ -52,29 +147,53 @@
           "The first real pick-and-place has not been run yet."
         ],
         "media": [
-          { "type": "video", "src": "assets/alphalego/summary.mp4", "poster": "assets/alphalego/summary_poster.webp",
-            "caption": "Overview: simulation setup, learning, final policy (Isaac Lab)." },
-          { "type": "image", "src": "assets/alphalego/curriculum_light.webp", "src_dark": "assets/alphalego/curriculum_dark.webp",
+          {
+            "type": "video",
+            "src": "assets/alphalego/summary.mp4",
+            "poster": "assets/alphalego/summary_poster.webp",
+            "caption": "Overview: simulation setup, learning, final policy (Isaac Lab)."
+          },
+          {
+            "type": "image",
+            "src": "assets/alphalego/curriculum_light.webp",
+            "src_dark": "assets/alphalego/curriculum_dark.webp",
             "alt": "Two line charts over PPO iterations 2,600 to 5,400. Top: success probability per start type; the real-start curve rises from 0 to about 95 percent around iteration 3,500. Bottom: sampling probability; the real-start share peaks near 18 percent exactly while it is being learned, then falls back.",
-            "caption": "Adaptive curriculum: when the real start (red) becomes learnable, its sampling share peaks (~18 %) while its success climbs from 0 to ~95 %, then training effort moves elsewhere." },
-          { "type": "video", "src": "assets/alphalego/newton_before_after.mp4", "poster": "assets/alphalego/newton_before_after_poster.webp",
-            "caption": "Same start positions in NVIDIA Newton: the PhysX-trained policy zero-shot (left) vs after fine-tuning in Newton (right)." },
-          { "type": "video", "src": "assets/alphalego/newton_press_closeup.mp4", "poster": "assets/alphalego/newton_press_closeup_poster.webp",
-            "caption": "Close-up in Newton: the brick seats physically against an interference-fit clutch (no snap rule)." }
+            "caption": "Adaptive curriculum: when the real start (red) becomes learnable, its sampling share peaks (~18 %) while its success climbs from 0 to ~95 %, then training effort moves elsewhere."
+          },
+          {
+            "type": "video",
+            "src": "assets/alphalego/newton_before_after.mp4",
+            "poster": "assets/alphalego/newton_before_after_poster.webp",
+            "caption": "Same start positions in NVIDIA Newton: the PhysX-trained policy zero-shot (left) vs after fine-tuning in Newton (right)."
+          },
+          {
+            "type": "video",
+            "src": "assets/alphalego/newton_press_closeup.mp4",
+            "poster": "assets/alphalego/newton_press_closeup_poster.webp",
+            "caption": "Close-up in Newton: the brick seats physically against an interference-fit clutch (no snap rule)."
+          }
         ]
       }
     },
-
     {
       "id": "roco",
       "title": "RoCo Brick Assembly Challenge (IROS 2026)",
       "oneliner": "A perception-and-planning policy for a dual-arm humanoid (DexMate Vega U) that assembles LEGO-like structures in BrickSim.",
       "status": "Submitted (team TheMasterBuilders, archive dated 2026-08-11)",
       "team": "Team project",
-      "tags": ["assembly sequence planning", "OMPL", "point clouds", "Isaac Sim", "BrickSim"],
-      "card": { "type": "image", "src": "assets/roco/world_representation.webp",
-                "alt": "Voxel occupancy grid of a 10-brick goal structure, with diagrams of the brick footprint and an insertion check.",
-                "caption": "World representation used by the assembly planner (64×64×64 voxel grid)." },
+      "tags": [
+        "assembly sequence planning",
+        "OMPL",
+        "point clouds",
+        "Isaac Sim",
+        "BrickSim"
+      ],
+      "card": {
+        "type": "video",
+        "src": "assets/roco/final_run_structure_e.mp4",
+        "poster": "assets/roco/final_run_structure_e_poster.webp",
+        "caption": "Final submitted run: dual-arm brick assembly in BrickSim (structure E)."
+      },
       "results": [
         "Offline assembly-sequence planner: operability, grasp candidates, finger collision and physics-based stability checks.",
         "Collision-aware motion planning (OMPL), multi-camera point-cloud perception and proprioceptive measured-pose gates.",
@@ -95,24 +214,51 @@
           "Several implemented components were disabled in the submitted configuration (target re-perception, drift correction, gap inspection)."
         ],
         "media": [
-          { "type": "image", "src": "assets/roco/world_representation.webp", "alt": "Voxel occupancy grid used by the assembly planner.",
-            "caption": "World representation: 64×64×64 voxel occupancy grid; geometry checks are slice tests." },
-          { "type": "image", "src": "assets/roco/grasp_torque.webp", "alt": "Two side views of an overhanging brick pressed with 5 N: directly over the supported stud (stability score 0, stable) and at the brick centre with a lever arm (score 1, unstable).",
-            "caption": "Insertion-force term in the stability check: the same 5 N press is stable over the supported stud and unstable at the brick centre, so the score depends on where the brick is gripped." }
+          {
+            "type": "video",
+            "src": "assets/roco/final_run_structure_e.mp4",
+            "poster": "assets/roco/final_run_structure_e_poster.webp",
+            "caption": "Final submitted run (1 min 25 s), structure E: the dual-arm Vega U picks each brick from the plate, aligns it over the target cell and presses it to seat, unedited and at real speed."
+          },
+          {
+            "type": "video",
+            "src": "assets/roco/demo_full_assembly.mp4",
+            "poster": "assets/roco/demo_full_assembly_poster.webp",
+            "caption": "Annotated walkthrough (5 min 40 s): the full stack running in BrickSim — goal structure, assembly sequence, grasp selection, motion planning and press-to-seat, with on-screen commentary on what each stage is doing and where it is fragile."
+          },
+          {
+            "type": "image",
+            "src": "assets/roco/world_representation.webp",
+            "alt": "Voxel occupancy grid used by the assembly planner.",
+            "caption": "World representation: 64×64×64 voxel occupancy grid; geometry checks are slice tests."
+          },
+          {
+            "type": "image",
+            "src": "assets/roco/grasp_torque.webp",
+            "alt": "Two side views of an overhanging brick pressed with 5 N: directly over the supported stud (stability score 0, stable) and at the brick centre with a lever arm (score 1, unstable).",
+            "caption": "Insertion-force term in the stability check: the same 5 N press is stable over the supported stud and unstable at the brick centre, so the score depends on where the brick is gripped."
+          }
         ]
       }
     },
-
     {
       "id": "automate",
       "title": "What makes an assembly hard? AutoMate geometry analysis",
       "oneliner": "Tested whether peg-hole clearance predicts the success rate of AutoMate's specialist assembly policies, across 98 assemblies.",
       "status": "Analysis complete (offline, no simulation)",
       "team": "",
-      "tags": ["data analysis", "geometry", "statistics", "AutoMate"],
-      "card": { "type": "image", "src": "assets/automate/success_vs_l_over_D.webp",
-                "alt": "Scatter plot of specialist success rate against the engagement-depth ratio l/D for 98 assemblies.",
-                "caption": "Success rate vs engagement-depth ratio l/D (n = 98)." },
+      "tags": [
+        "data analysis",
+        "geometry",
+        "statistics",
+        "AutoMate"
+      ],
+      "card": {
+        "type": "image",
+        "src": "assets/automate/success_vs_l_over_D.webp",
+        "alt": "Scatter plot of specialist success rate against the engagement-depth ratio l/D for 98 assemblies.",
+        "caption": "Success rate vs engagement-depth ratio l/D (n = 98)."
+      },
       "results": [
         "Clearance ratio is not predictive: Spearman ρ = −0.066 (p = 0.52, n = 98).",
         "Engagement depth l/D (ρ = −0.307, p = 0.002) and circularity (ρ = +0.308, p = 0.002) are; multiple regression R² = 0.224 vs 0.051 for a shape-only baseline.",
@@ -133,21 +279,33 @@
           "Success-rate values read from a figure carry ±1–2 percentage points of uncertainty; relative ordering is solid."
         ],
         "media": [
-          { "type": "image", "src": "assets/automate/success_vs_l_over_D.webp", "alt": "Scatter of success rate vs l/D.",
-            "caption": "Specialist success rate vs engagement-depth ratio (n = 98)." },
-          { "type": "image", "src": "assets/automate/top10_cross_sections.webp", "alt": "Cross-sections of the ten assemblies with the largest corrected clearance ratio.",
-            "caption": "The ten loosest fits: about half round-but-loose, half genuinely non-circular." }
+          {
+            "type": "image",
+            "src": "assets/automate/success_vs_l_over_D.webp",
+            "alt": "Scatter of success rate vs l/D.",
+            "caption": "Specialist success rate vs engagement-depth ratio (n = 98)."
+          },
+          {
+            "type": "image",
+            "src": "assets/automate/top10_cross_sections.webp",
+            "alt": "Cross-sections of the ten assemblies with the largest corrected clearance ratio.",
+            "caption": "The ten loosest fits: about half round-but-loose, half genuinely non-circular."
+          }
         ]
       }
     },
-
     {
       "id": "ur10e",
       "title": "CAD-guided assembly environment (UR10e)",
       "oneliner": "A modular Isaac Lab environment for peg-in-hole assembly with a UR10e and Robotiq 2F-140, observed by three D405-matched cameras.",
       "status": "Simulation environment; designed as the backbone for an LLM-planner → CAD-goal → diffusion → impedance-control stack",
       "team": "Lab project (RPL, IIT Bombay)",
-      "tags": ["Isaac Lab", "UR10e", "peg-in-hole", "simulation"],
+      "tags": [
+        "Isaac Lab",
+        "UR10e",
+        "peg-in-hole",
+        "simulation"
+      ],
       "card": null,
       "results": [
         "Isaac Lab 2.3.0 on Isaac Sim 5.1.0 in Docker; UR10e + Robotiq 2F-140 on a table workspace.",
@@ -156,16 +314,56 @@
       "page": null
     }
   ],
-
   "skills": [
-    { "group": "Robot learning", "items": ["PPO (rsl_rl)", "sparse-reward curricula", "asymmetric actor-critic", "behaviour cloning / DAgger"] },
-    { "group": "Control & system ID", "items": ["firmware / actuator modelling", "PD & gravity compensation", "kinematics & IK"] },
-    { "group": "Simulation", "items": ["Isaac Lab / Isaac Sim", "NVIDIA Newton / Warp", "MuJoCo-Warp", "BrickSim"] },
-    { "group": "Planning & perception", "items": ["OMPL", "point-cloud processing", "assembly sequence planning"] },
-    { "group": "Software & hardware", "items": ["Python, PyTorch, NumPy", "CAN bus / piper_sdk", "CadQuery", "Docker, Git"] }
+    {
+      "group": "Robot learning",
+      "items": [
+        "PPO (rsl_rl)",
+        "sparse-reward curricula",
+        "asymmetric actor-critic",
+        "behaviour cloning / DAgger"
+      ]
+    },
+    {
+      "group": "Control & system ID",
+      "items": [
+        "firmware / actuator modelling",
+        "PD & gravity compensation",
+        "kinematics & IK"
+      ]
+    },
+    {
+      "group": "Simulation",
+      "items": [
+        "Isaac Lab / Isaac Sim",
+        "NVIDIA Newton / Warp",
+        "MuJoCo-Warp",
+        "BrickSim"
+      ]
+    },
+    {
+      "group": "Planning & perception",
+      "items": [
+        "OMPL",
+        "point-cloud processing",
+        "assembly sequence planning"
+      ]
+    },
+    {
+      "group": "Software & hardware",
+      "items": [
+        "Python, PyTorch, NumPy",
+        "CAN bus / piper_sdk",
+        "CadQuery",
+        "Docker, Git"
+      ]
+    }
   ],
-
   "education": [
-    { "degree": "M.Tech, Systems & Control", "school": "IIT Bombay", "years": "" }
+    {
+      "degree": "M.Tech, Systems & Control",
+      "school": "IIT Bombay",
+      "years": ""
+    }
   ]
 }
